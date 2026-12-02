@@ -31,12 +31,16 @@
   <div class="cnt">{{ count() }} orders</div>
 
   <div id="list">
-    @for (ticket of store.filtered(); track ticket.id) {
+    @for (ticket of store.filtered(); track ticket.id; let index = $index) {
       <app-ticket-card
         [ticket]="ticket"
+        [staggerIndex]="index"
+        [isAiReady]="store.isAiReady(ticket.id)"
+        [remainingSlaSeconds]="store.remainingSlaSeconds(ticket)"
         [isOpen]="store.openId() === ticket.id"
         [selectedRecommendation]="store.picks()[ticket.id] ?? 0"
         [isRejectOpen]="store.rejectedOpen()[ticket.id] ?? false"
+        (aiReady)="store.markAiReady(ticket.id)"
         (openToggle)="store.toggleOpen(ticket.id)"
         (recommendationChange)="store.setPick(ticket.id, $event)"
         (approve)="approve(ticket.id)"

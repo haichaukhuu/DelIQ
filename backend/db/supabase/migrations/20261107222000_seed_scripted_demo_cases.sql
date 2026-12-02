@@ -44,30 +44,30 @@ INSERT INTO deliq.cases (
     resolution_summary
 )
 VALUES
-    -- DLQ-0001 (SE-48213): Path B (AMBER) · High B2B Timber Short-pick
+    -- DLQ-0001 (SE-48213): Path B (AMBER) · Standard B2B · 12 Pallets of Drywall (Short-pick of 3 Pallets)
     (
         'DLQ-0001',
         'SE-48213',
         'DEL-SE-48213',
         'DC-STO',
         'B2B',
-        'STRATEGIC',
+        'STANDARD',
         'SHORT_PICK',
-        'HIGH',
+        'MEDIUM',
         'AMBER',
         'PENDING_APPROVAL',
         'Erik',
-        NOW() - INTERVAL '35 minutes',
-        NOW() + INTERVAL '90 minutes',
+        NOW() - INTERVAL '10 minutes',
+        NOW() + INTERVAL '920 minutes',
         NULL,
-        18450.00,
-        NOW() + INTERVAL '2 hours',
-        NOW() + INTERVAL '6 hours',
-        NOW() + INTERVAL '6 hours',
+        9600.00,
+        NOW() + INTERVAL '860 minutes',
+        NOW() + INTERVAL '920 minutes',
+        NOW() + INTERVAL '920 minutes',
         86.00,
-        'Short-pick threatens promised site delivery',
-        'Two timber packs are unavailable at DC-STO. A replacement from DC-GOT can still meet the site window if approved now.',
-        'WMS stockout during pick confirmation',
+        '12 pallets of drywall, Standard B2B site delivery',
+        'WMS reports a short-pick of 3 pallets (9 of 12 pallets picked). Delivery deadline: Nov 9, 2026 – 08:00.',
+        'WMS short-pick of 3 drywall pallets during pick confirmation',
         NULL
     ),
     -- DLQ-0002 (DQ-2041): Path C (RED) · Critical B2B Vehicle Breakdown
@@ -361,27 +361,27 @@ SELECT
     'DELIQ_AI'
 FROM (
     VALUES
-        -- DLQ-0001 (SE-48213 · Path B)
+        -- DLQ-0001 (SE-48213 · Path B · 12 pallets of drywall, short-pick of 3 pallets)
         (
             'DLQ-0001', 1::smallint, 'REROUTE',
-            'Reroute two timber packs from DC-GOT',
-            'Nearby stock is available and the transfer can leave before the promised window.',
-            'We found a stock issue before dispatch. We are securing the remaining timber and will confirm the updated ETA shortly.',
-            850.00::numeric(12,2), 92.00::numeric(5,2), TRUE, 'AMBER', 94.00::numeric(5,2), 'PROPOSED'
+            'Express inter-depot transfer of 3 drywall pallets from DC-GOT',
+            'Nearby stock is available at Gothenburg DC for overnight linehaul transfer before the Nov 9 08:00 deadline, at higher freight cost.',
+            'Hej, WMS reported a 3-pallet drywall short-pick on order SE-48213. We are transferring the 3 missing pallets overnight from DC-GOT so all 12 pallets arrive by your Nov 9 08:00 deadline.',
+            680.00::numeric(12,2), 94.00::numeric(5,2), TRUE, 'AMBER', 92.00::numeric(5,2), 'PROPOSED'
         ),
         (
             'DLQ-0001', 2::smallint, 'RESCHEDULE',
-            'Split shipment: deliver 10 packs now, 2 packs tomorrow 07:30',
-            'Avoids inter-depot express freight while delivering 83% of site framing timber on time.',
-            'Hej, 10 of 12 timber packs are on the truck for your window today. The remaining 2 packs will arrive tomorrow at 07:30.',
-            190.00::numeric(12,2), 85.00::numeric(5,2), TRUE, 'AMBER', 89.00::numeric(5,2), 'PROPOSED'
+            'Split delivery: ship 9 pallets for 08:00 deadline, 3 pallets at 11:30',
+            'Delivers 9 of 12 drywall pallets on schedule at 08:00 and dispatches the remaining 3 pallets once the morning warehouse replenishment clears.',
+            'Hej, regarding order SE-48213 (12 pallets of drywall): 9 pallets are confirmed for your delivery deadline on Nov 9 at 08:00. Following a 3-pallet warehouse short-pick, our warehouse team has confirmed an updated ETA of 11:30 for the remaining 3 pallets.',
+            160.00::numeric(12,2), 91.00::numeric(5,2), TRUE, 'AMBER', 95.00::numeric(5,2), 'PROPOSED'
         ),
         (
             'DLQ-0001', 3::smallint, 'RESCHEDULE',
-            'Move full delivery to tomorrow 07:00 first-drop slot',
-            'Zero extra freight cost after overnight replenishment at DC-STO, but misses today''s window.',
-            'Hej, due to a stock shortfall at our Stockholm depot, we propose moving your complete timber delivery to tomorrow at 07:00.',
-            0.00::numeric(12,2), 96.00::numeric(5,2), FALSE, 'AMBER', 91.00::numeric(5,2), 'PROPOSED'
+            'Reschedule full 12-pallet drywall delivery to Nov 9 at 12:00',
+            'Zero extra freight cost by holding dispatch until morning replenishment completes at DC-STO, but misses the 08:00 delivery deadline.',
+            'Hej, due to a 3-pallet drywall short-pick at our distribution center, we propose moving your complete 12-pallet delivery (SE-48213) to Nov 9 at 12:00.',
+            0.00::numeric(12,2), 96.00::numeric(5,2), FALSE, 'AMBER', 89.00::numeric(5,2), 'PROPOSED'
         ),
 
         -- DLQ-0003 (DQ-2038 · Path B)
@@ -500,10 +500,10 @@ SELECT
     e.payload::jsonb
 FROM (
     VALUES
-        -- DLQ-0001 (SE-48213)
-        ('DLQ-0001', 'PICK_SHORT', 'WMS', 35, 'WMS confirmed a short-pick on the timber line (10 of 12 packs picked)', '{"carrier": "DB Schenker", "sku": "TRB-45X95-3600", "quantity_ordered": 12, "quantity_picked": 10, "short_quantity": 2}'),
-        ('DLQ-0001', 'AI_TRIAGE_CLASSIFIED', 'DELIQ', 34, 'Classified: B2B strategic account, SLA 90 min, urgency 86', '{"carrier": "DB Schenker", "urgency": 86}'),
-        ('DLQ-0001', 'PATH_B_ROUTED', 'DELIQ', 33, 'Generated 3 ranked recovery options. Inter-depot reroute is cost-bearing, routed to Path B', '{"carrier": "DB Schenker", "path": "AMBER"}'),
+        -- DLQ-0001 (SE-48213 · User Journey: Detect 16:40 -> Open Case 16:42 -> Triage 16:45)
+        ('DLQ-0001', 'PICK_SHORT', 'WMS', 10, 'Detect (16:40): WMS reports a short-pick of 3 pallets on 12 pallets of drywall. Urgency calculated, queue ranked, internal alert sent.', '{"carrier": "DB Schenker", "sku": "DRY-13X1200-2400", "quantity_ordered": 12, "quantity_picked": 9, "short_quantity": 3}'),
+        ('DLQ-0001', 'AI_TRIAGE_CLASSIFIED', 'DELIQ', 8, 'Open case (16:42): Case brief opened by Erik (DC dispatcher). Standard B2B, Medium order value, delivery deadline Nov 9, 2026 – 08:00.', '{"carrier": "DB Schenker", "customer_tier": "STANDARD", "order_value": "Medium", "urgency": 86}'),
+        ('DLQ-0001', 'PATH_B_ROUTED', 'DELIQ', 5, 'Triage (16:45): AI proposed 3 feasible resolution options and routed to Path B Approval Interface.', '{"carrier": "DB Schenker", "path": "AMBER", "options_count": 3}'),
 
         -- DLQ-0002 (DQ-2041)
         ('DLQ-0002', 'GPS_STALL_DETECTED', 'CARRIER', 42, 'Detection: GPS stalled 38 min, milestone “In transit” overdue', '{"carrier": "NordFrakt", "highway": "E4", "distance_km": 62}'),

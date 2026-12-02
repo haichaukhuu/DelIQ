@@ -245,29 +245,29 @@ VALUES (
     'DEL-SE-48213',
     'DC-STO',
     'B2B',
-    'STRATEGIC',
+    'STANDARD',
     'SHORT_PICK',
-    'HIGH',
+    'MEDIUM',
     'AMBER',
     'PENDING_APPROVAL',
     'Erik',
-    NOW() - INTERVAL '35 minutes',
-    NOW() + INTERVAL '90 minutes',
-    18450,
-    NOW() + INTERVAL '2 hours',
-    NOW() + INTERVAL '6 hours',
-    NOW() + INTERVAL '6 hours',
+    NOW() - INTERVAL '10 minutes',
+    NOW() + INTERVAL '920 minutes',
+    9600,
+    NOW() + INTERVAL '860 minutes',
+    NOW() + INTERVAL '920 minutes',
+    NOW() + INTERVAL '920 minutes',
     86,
-    'Short-pick threatens promised site delivery',
-    'Two timber packs are unavailable at DC-STO. A replacement from DC-GOT can still meet the site window if approved now.',
-    'WMS stockout during pick confirmation'
+    '12 pallets of drywall, Standard B2B site delivery',
+    'WMS reports a short-pick of 3 pallets (9 of 12 pallets picked). Delivery deadline: Nov 9, 2026 – 08:00.',
+    'WMS short-pick of 3 drywall pallets during pick confirmation'
 )
 ON CONFLICT (case_number) DO NOTHING;
 
 INSERT INTO deliq.case_events (case_id, event_type, source_system, occurred_at, description, payload)
-SELECT id, 'PICK_SHORT', 'WMS', NOW() - INTERVAL '35 minutes',
-       'WMS confirmed a short-pick on the timber line.',
-       '{"sku": "TRB-45X95-3600", "quantity_ordered": 12, "quantity_picked": 10, "short_quantity": 2}'::jsonb
+SELECT id, 'PICK_SHORT', 'WMS', NOW() - INTERVAL '10 minutes',
+       'Detect (16:40): WMS reports a short-pick of 3 pallets on 12 pallets of drywall. Urgency calculated, queue ranked, internal alert sent.',
+       '{"carrier": "DB Schenker", "sku": "DRY-13X1200-2400", "quantity_ordered": 12, "quantity_picked": 9, "short_quantity": 3}'::jsonb
 FROM deliq.cases
 WHERE case_number = 'DLQ-0001'
   AND NOT EXISTS (
@@ -280,10 +280,10 @@ INSERT INTO deliq.recommendations (
     estimated_cost, probability_of_on_time, meets_promised_window,
     autonomy_path, confidence, generated_by
 )
-SELECT id, 1, 'REROUTE', 'Reroute two timber packs from DC-GOT',
-       'Nearby stock is available and the transfer can leave before the promised window.',
-       'We found a stock issue before dispatch. We are securing the remaining timber and will confirm the updated ETA shortly.',
-       850, 92, TRUE, 'AMBER', 94, 'DELIQ_AI'
+SELECT id, 1, 'REROUTE', 'Express inter-depot transfer of 3 drywall pallets from DC-GOT',
+       'Nearby stock is available at Gothenburg DC for overnight linehaul transfer before the Nov 9 08:00 deadline, at higher freight cost.',
+       'Hej, WMS reported a 3-pallet drywall short-pick on order SE-48213. We are transferring the 3 missing pallets overnight from DC-GOT so all 12 pallets arrive by your Nov 9 08:00 deadline.',
+       680, 94, TRUE, 'AMBER', 92, 'DELIQ_AI'
 FROM deliq.cases
 WHERE case_number = 'DLQ-0001'
   AND NOT EXISTS (

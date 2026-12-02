@@ -1,4 +1,5 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { DestroyRef, Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { DELIVERY_DATA_SOURCE } from '../contracts/delivery-data-source.contract';
 import {
   TicketItem,
@@ -14,6 +15,8 @@ import {
 @Injectable({ providedIn: 'root' })
 export class NewDashboardStore {
   private readonly dataSource = inject(DELIVERY_DATA_SOURCE);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly tickets = signal<TicketItem[]>([]);
   readonly loading = signal(true);
@@ -28,6 +31,11 @@ export class NewDashboardStore {
   readonly sort = signal<TicketSort>('default');
   readonly picks = signal<Record<string, number>>({}); // ticketId -> rec index
   readonly rejectedOpen = signal<Record<string, boolean>>({});
+  readonly aiReadyIds = signal<Record<string, boolean>>({});
+
+  // Real-time SLA countdown state (seconds elapsed since tickets were loaded)
+  readonly elapsedSeconds = signal<number>(0);
+  private readonly resolvedAtElapsed = signal<Record<string, number>>({});
 
   // Governance settings
   readonly killSwitch = signal<boolean>(false);
@@ -35,6 +43,7 @@ export class NewDashboardStore {
   readonly spendingCap = signal<number>(5000);
 
   constructor() {
+    this.startSlaTicker();
     void this.loadTickets();
   }
 
@@ -177,6 +186,9 @@ export class NewDashboardStore {
   private async loadTickets(delayMs = 0): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
+    this.aiReadyIds.set({});
+    this.elapsedSeconds.set(0);
+    this.resolvedAtElapsed.set({});
     try {
       if (delayMs > 0) {
         const [tickets] = await Promise.all([
@@ -198,7 +210,48 @@ export class NewDashboardStore {
     await this.loadTickets(delayMs);
   }
 
+  isAiReady(ticketId: string): boolean {
+    return Boolean(this.aiReadyIds()[ticketId]);
+  }
+
+  markAiReady(ticketId: string): void {
+    if (this.aiReadyIds()[ticketId]) {
+      return;
+    }
+    this.aiReadyIds.update((current) => ({ ...current, [ticketId]: true }));
+  }
+
+  remainingSlaSeconds(ticket: TicketItem): number {
+    const initialSeconds = Math.max(0, Math.round(ticket.slaMinutes * 60));
+    if (ticket.status === 'Auto-resolved') {
+      return initialSeconds;
+    }
+    if (ticket.status === 'Resolved') {
+      const frozenElapsed = this.resolvedAtElapsed()[ticket.id] ?? this.elapsedSeconds();
+      return Math.max(0, initialSeconds - frozenElapsed);
+    }
+    return Math.max(0, initialSeconds - this.elapsedSeconds());
+  }
+
+  private startSlaTicker(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    const intervalId = setInterval(() => {
+      if (!this.loading()) {
+        this.elapsedSeconds.update((seconds) => seconds + 1);
+      }
+    }, 1000);
+    this.destroyRef.onDestroy(() => clearInterval(intervalId));
+  }
+
   private updateStatus(ticketId: string, next: TicketStatus): void {
+    if (next === 'Resolved') {
+      this.resolvedAtElapsed.update((map) => ({
+        ...map,
+        [ticketId]: this.elapsedSeconds(),
+      }));
+    }
     this.tickets.update((list) =>
       list.map((t) => (t.id === ticketId ? { ...t, status: next } : t))
     );
